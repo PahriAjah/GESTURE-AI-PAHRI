@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <title>Gesture Math AI</title>
+</head>
+
+<body>
+  <div id="electron-titlebar"
+    style="display: none; -webkit-app-region: drag; position: fixed; top: 0; left: 0; right: 0; height: 36px; z-index: 9999; align-items: center; padding-left: 14px; user-select: none;">
+    <img src="/logo.png" style="width: 18px; height: 18px; margin-right: 10px;" alt="Logo" />
+  </div>
+  <script>
+    if (navigator.userAgent.toLowerCase().indexOf('electron') > -1) {
+      document.getElementById('electron-titlebar').style.display = 'flex';
+    }
+  </script>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+
+</html>

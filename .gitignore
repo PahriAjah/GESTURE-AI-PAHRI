@@ -1,0 +1,48 @@
+# Node.js
+/node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Environment variables
+.env
+.env.local
+.env.development
+.env.test
+.env.production
+
+# Build Output
+/dist*
+/build
+/out
+/release
+
+# TypeScript
+*.tsbuildinfo
+
+# Testing
+/coverage
+/tests
+
+# Logs
+*.log
+/logs
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+# Debug
+.pids
+*.pid
+
+# Misc
+*.bak
+*.tmp
+/.cache
+/temp
+/tmp
+
+# local backup
+/backup
