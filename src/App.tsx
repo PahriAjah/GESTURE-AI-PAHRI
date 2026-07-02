@@ -18,7 +18,7 @@ const STATES = {
 } as const;
 
 type AppState = (typeof STATES)[keyof typeof STATES];
-type Operator = "+" | "-" | "x" | ":";
+type Operator = "+" | "-" | "x";
 type DetectionValue = number | Operator;
 type DetectionDisplayValue = DetectionValue | "0" | "?";
 type HandColor = "black" | "white";
@@ -35,12 +35,11 @@ interface CalculationHistoryItem {
 
 interface PracticeQuestion {
   answer: DetectionValue;
-  answerLabel: string;
   missingField: PracticeMissingField;
   num1: number;
   operator: Operator;
-  prompt: string;
   num2: number;
+  prompt: string;
   result: string;
 }
 
@@ -49,17 +48,7 @@ interface PracticeStatus {
   message: string;
 }
 
-interface VoiceRequest {
-  allowFallback?: boolean;
-  fallbackText?: string;
-  key: string;
-}
 
-interface GeminiTtsRequest {
-  key: string;
-  sessionId: number;
-  text: string;
-}
 
 interface ConfettiPiece {
   color: string;
@@ -232,21 +221,13 @@ const getCalculatedResult = (
   if (operator === "+") return String(num1 + num2);
   if (operator === "-") return String(num1 - num2);
   if (operator === "x") return String(num1 * num2);
-  if (operator === ":") {
-    if (num2 === 0) return "Undefined";
-    return String(Math.round((num1 / num2) * 100) / 100);
-  }
   return "?";
 };
 
-const VOICE_ASSET_BASE_PATH = "/assets/voices";
-const DEFAULT_GEMINI_TTS_MODEL = "gemini-2.0-flash";
-const DEFAULT_GEMINI_TTS_VOICE = "Aoede";
-const GEMINI_TTS_ENDPOINT_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
-const GEMINI_TTS_SAMPLE_RATE = 24000;
+
 
 const createPracticeQuestion = (): PracticeQuestion => {
-  const operators: Operator[] = ["+", "-", "x", ":"];
+  const operators: Operator[] = ["+", "-", "x"];
   const missingFields: PracticeMissingField[] = ["num1", "operator", "num2"];
   const operator = getRandomItem(operators);
   const missingField = getRandomItem(missingFields);
@@ -263,10 +244,6 @@ const createPracticeQuestion = (): PracticeQuestion => {
   } else if (operator === "x") {
     num1 = Math.floor(Math.random() * 10) + 1;
     num2 = Math.floor(Math.random() * 10) + 1;
-  } else {
-    num2 = Math.floor(Math.random() * 9) + 1;
-    const quotient = Math.floor(Math.random() * 10) + 1;
-    num1 = quotient * num2;
   }
 
   const result = getCalculatedResult(num1, operator, num2);
@@ -286,10 +263,6 @@ const createPracticeQuestion = (): PracticeQuestion => {
 
   return {
     answer,
-    answerLabel:
-      typeof answer === "number"
-        ? getNumberAnnouncement(answer)
-        : getOperatorAnnouncement(answer),
     missingField,
     num1,
     num2,
@@ -300,153 +273,7 @@ const createPracticeQuestion = (): PracticeQuestion => {
 };
 
 
-const getOperatorAnnouncement = (operator: Operator): string => {
-  if (operator === "+") return "ditambah";
-  if (operator === "-") return "dikurang";
-  if (operator === "x") return "dikali";
-  return "dibagi";
-};
 
-const getNumberAnnouncement = (value: number): string => {
-  if (value < 0) {
-    return `minus ${getNumberAnnouncement(Math.abs(value))}`;
-  }
-
-  if (value === 0) return "nol";
-  if (value === 1) return "satu";
-  if (value === 2) return "dua";
-  if (value === 3) return "tiga";
-  if (value === 4) return "empat";
-  if (value === 5) return "lima";
-  if (value === 6) return "enam";
-  if (value === 7) return "tujuh";
-  if (value === 8) return "delapan";
-  if (value === 9) return "sembilan";
-  if (value === 10) return "sepuluh";
-  if (value === 11) return "sebelas";
-  if (value < 20) return `${getNumberAnnouncement(value - 10)} belas`;
-
-  if (value < 100) {
-    const tens = Math.floor(value / 10);
-    const rest = value % 10;
-
-    return rest === 0
-      ? `${getNumberAnnouncement(tens)} puluh`
-      : `${getNumberAnnouncement(tens)} puluh ${getNumberAnnouncement(rest)}`;
-  }
-
-  if (value === 100) return "seratus";
-  return String(value);
-};
-
-const getPracticePromptAnnouncement = (question: PracticeQuestion): string => {
-  if (question.missingField === "num1") {
-    return `berapa ${getOperatorAnnouncement(
-      question.operator,
-    )} ${getNumberAnnouncement(question.num2)} sama dengan ${getNumberAnnouncement(
-      Number(question.result),
-    )}`;
-  }
-
-  if (question.missingField === "operator") {
-    return `${getNumberAnnouncement(question.num1)}, operasi apa, ${getNumberAnnouncement(
-      question.num2,
-    )}, hasilnya ${getNumberAnnouncement(Number(question.result))}`;
-  }
-
-  return `${getNumberAnnouncement(question.num1)} ${getOperatorAnnouncement(
-    question.operator,
-  )} berapa, sama dengan ${getNumberAnnouncement(Number(question.result))}`;
-};
-
-const getVoiceKeyForValue = (value: DetectionValue): string => {
-  if (typeof value === "number") {
-    return `num-${value}`;
-  }
-
-  if (value === "+") return "op-plus";
-  if (value === "-") return "op-minus";
-  if (value === "x") return "op-times";
-  return "op-divide";
-};
-
-const getDetectionAnnouncement = (value: DetectionValue): string => {
-  if (typeof value === "number") {
-    return getNumberAnnouncement(value);
-  }
-
-  return getOperatorAnnouncement(value);
-};
-
-const getEquationAnnouncement = (
-  num1: number,
-  operator: Operator,
-  num2: number,
-  result: string,
-): string => {
-  const parsedResult = Number(result);
-  const resultLabel = Number.isFinite(parsedResult)
-    ? getNumberAnnouncement(parsedResult)
-    : result;
-
-  return `${getNumberAnnouncement(num1)} ${getOperatorAnnouncement(operator)} ${getNumberAnnouncement(num2)} sama dengan ${resultLabel}`;
-};
-
-const buildGeminiSpeechPrompt = (text: string): string => {
-  return [
-    "Bacakan persis teks berikut dalam bahasa Indonesia.",
-    "Gunakan suara yang natural, hangat, jelas, ekspresif, dan terasa seperti guru ramah.",
-    "Jangan menambahkan kata lain di awal atau akhir.",
-    `Teks: ${text}`,
-  ].join(" ");
-};
-
-const hasGeminiTtsConfigured = (): boolean =>
-  Boolean(import.meta.env.VITE_GEMINI_API_KEY?.trim());
-
-const decodeBase64ToBytes = (base64: string): Uint8Array => {
-  const binary = window.atob(base64);
-  const bytes = new Uint8Array(binary.length);
-
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-
-  return bytes;
-};
-
-const createWaveBlobFromPcm = (
-  pcmBytes: Uint8Array,
-  sampleRate: number,
-): Blob => {
-  const headerSize = 44;
-  const wavBuffer = new ArrayBuffer(headerSize + pcmBytes.length);
-  const view = new DataView(wavBuffer);
-  const bytes = new Uint8Array(wavBuffer);
-
-  const writeAscii = (offset: number, value: string) => {
-    for (let index = 0; index < value.length; index += 1) {
-      view.setUint8(offset + index, value.charCodeAt(index));
-    }
-  };
-
-  writeAscii(0, "RIFF");
-  view.setUint32(4, 36 + pcmBytes.length, true);
-  writeAscii(8, "WAVE");
-  writeAscii(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeAscii(36, "data");
-  view.setUint32(40, pcmBytes.length, true);
-  bytes.set(pcmBytes, headerSize);
-
-  return new Blob([wavBuffer], { type: "audio/wav" });
-};
 
 const instructionSections = [
   {
@@ -466,7 +293,7 @@ const instructionSections = [
     title: "Urutan Operasi",
     items: [
       "Tampilkan angka pertama dan tahan stabil selama 3.5 detik sampai terkunci otomatis.",
-      "Tampilkan operator +, -, x, atau :, lalu tahan stabil 3.5 detik.",
+      "Tampilkan operator +, -, atau x, lalu tahan stabil 3.5 detik.",
       "Tampilkan angka kedua dan tahan stabil 3.5 detik.",
       "Untuk latihan soal, cukup isi bagian yang hilang lalu tunggu auto lock 3.5 detik.",
       "Hasil muncul otomatis. Tekan RESET untuk keluar dari latihan atau mulai lagi.",
@@ -1312,15 +1139,6 @@ const detectOperator = (
 
   const [firstHand, secondHand] = hands;
 
-  if (
-    isClosedFist(firstHand) &&
-    isClosedFist(secondHand) &&
-    Math.abs(firstHand.landmarks[0].y - secondHand.landmarks[0].y) >
-    Math.abs(firstHand.landmarks[0].x - secondHand.landmarks[0].x) * 1.35
-  ) {
-    return ":";
-  }
-
   if (!isIndexOnlyGesture(firstHand) || !isIndexOnlyGesture(secondHand)) {
     return null;
   }
@@ -1373,6 +1191,47 @@ const getAutoLockSecondsLabel = (remainingMs: number): string => {
 };
 
 function App() {
+  const [scaleFactor, setScaleFactor] = useState(() => {
+    const widthScale = (window.innerWidth - 60) / 1560;
+    const heightScale = (window.innerHeight - 80) / 900; // Middle panel is ~870px tall
+    return Math.min(1, widthScale, heightScale);
+  });
+
+  useEffect(() => {
+    const handleResize = () => {
+      setScaleFactor(prev => {
+        // Only auto-resize if they haven't manually zoomed too far away, or just recalculate
+        const widthScale = (window.innerWidth - 60) / 1560;
+        const heightScale = (window.innerHeight - 80) / 900;
+        return Math.min(1, widthScale, heightScale);
+      });
+    };
+    
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey) {
+        if (e.key === "=" || e.key === "+") {
+          e.preventDefault();
+          setScaleFactor(prev => Math.min(prev + 0.05, 2));
+        } else if (e.key === "-") {
+          e.preventDefault();
+          setScaleFactor(prev => Math.max(prev - 0.05, 0.3));
+        } else if (e.key === "0") {
+          e.preventDefault();
+          const widthScale = (window.innerWidth - 60) / 1560;
+          const heightScale = (window.innerHeight - 80) / 900;
+          setScaleFactor(Math.min(1, widthScale, heightScale));
+        }
+      }
+    };
+
+    window.addEventListener("resize", handleResize);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const historyListRef = useRef<HTMLDivElement | null>(null);
@@ -1385,13 +1244,7 @@ function App() {
   const currentDetectionRef = useRef<DetectionDisplayValue>("0");
   const isCameraStartedRef = useRef(false);
   const isProcessingFrameRef = useRef(false);
-  const audioCacheRef = useRef(new Map<string, HTMLAudioElement>());
-  const geminiAudioUrlCacheRef = useRef(new Map<string, string>());
-  const activeVoiceAudioRef = useRef<HTMLAudioElement | null>(null);
-  const voiceAbortControllerRef = useRef<AbortController | null>(null);
-  const voicePlaybackSessionRef = useRef(0);
-  const voiceQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const missingVoiceClipKeysRef = useRef(new Set<string>());
+
   const practiceQuestionRef = useRef<PracticeQuestion | null>(null);
 
   const availableCamerasRef = useRef<MediaDeviceInfo[]>([]);
@@ -1442,8 +1295,7 @@ function App() {
     }
   }, []);
 
-  const speechVoiceRef = useRef<SpeechSynthesisVoice | null>(null);
-  const speechTimeoutRef = useRef<number | null>(null);
+
   const persistentAudioContextRef = useRef<AudioContext | null>(null);
   const audioUnlockedRef = useRef(false);
   const lockButtonRef = useRef<LockButtonState>({
@@ -1535,372 +1387,6 @@ function App() {
       }
     },
     [],
-  );
-
-  const stopCurrentVoicePlayback = useCallback(
-    (options?: { clearQueue?: boolean }) => {
-      if (options?.clearQueue) {
-        voicePlaybackSessionRef.current += 1;
-        voiceQueueRef.current = Promise.resolve();
-      }
-
-      if (voiceAbortControllerRef.current) {
-        voiceAbortControllerRef.current.abort();
-        voiceAbortControllerRef.current = null;
-      }
-
-      if (activeVoiceAudioRef.current) {
-        activeVoiceAudioRef.current.pause();
-        activeVoiceAudioRef.current.src = "";
-        activeVoiceAudioRef.current = null;
-      }
-
-      if (speechTimeoutRef.current !== null) {
-        window.clearTimeout(speechTimeoutRef.current);
-        speechTimeoutRef.current = null;
-      }
-
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    },
-    [],
-  );
-
-  const speakText = useCallback(
-    (text: string): Promise<boolean> => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        return Promise.resolve(false);
-      }
-
-      stopCurrentVoicePlayback();
-
-      const availableVoices = window.speechSynthesis.getVoices();
-
-      if (!speechVoiceRef.current && availableVoices.length > 0) {
-        speechVoiceRef.current =
-          availableVoices.find((voice) => voice.lang.toLowerCase().startsWith("id")) ??
-          availableVoices.find((voice) =>
-            /indonesia|female|zira|aria|katja/i.test(voice.name),
-          ) ??
-          availableVoices[0] ??
-          null;
-      }
-
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "id-ID";
-      utterance.rate = 0.9;
-      utterance.pitch = 1.02;
-      utterance.volume = 1;
-
-      if (speechVoiceRef.current) {
-        utterance.voice = speechVoiceRef.current;
-        utterance.lang = speechVoiceRef.current.lang;
-      }
-
-      return new Promise((resolve) => {
-        let isSettled = false;
-        let safetyTimeout: number | null = null;
-
-        const settle = (played: boolean) => {
-          if (isSettled) return;
-          isSettled = true;
-          if (safetyTimeout !== null) {
-            window.clearTimeout(safetyTimeout);
-            safetyTimeout = null;
-          }
-          resolve(played);
-        };
-
-        utterance.onend = () => settle(true);
-        utterance.onerror = () => settle(false);
-
-        // Safety timeout: if speech doesn't finish within 15s, resolve
-        safetyTimeout = window.setTimeout(() => {
-          safetyTimeout = null;
-          try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
-          settle(false);
-        }, 15000);
-
-        speechTimeoutRef.current = window.setTimeout(() => {
-          try {
-            // Cancel any stale queue to prevent Chrome silently failing
-            window.speechSynthesis.cancel();
-            window.speechSynthesis.speak(utterance);
-          } catch {
-            settle(false);
-          } finally {
-            speechTimeoutRef.current = null;
-          }
-        }, 80);
-      });
-    },
-    [stopCurrentVoicePlayback],
-  );
-
-  const playVoiceClip = useCallback((key: string): Promise<boolean> => {
-    if (typeof window === "undefined") return Promise.resolve(false);
-    if (missingVoiceClipKeysRef.current.has(key)) return Promise.resolve(false);
-
-    let audioElement = audioCacheRef.current.get(key);
-
-    if (!audioElement) {
-      audioElement = new Audio(`${VOICE_ASSET_BASE_PATH}/${key}.mp3`);
-      audioElement.preload = "auto";
-      audioElement.addEventListener("error", () => {
-        missingVoiceClipKeysRef.current.add(key);
-        audioCacheRef.current.delete(key);
-      });
-      audioCacheRef.current.set(key, audioElement);
-    }
-
-    const clonedAudio = audioElement.cloneNode(true);
-
-    if (!(clonedAudio instanceof HTMLAudioElement)) {
-      return Promise.resolve(false);
-    }
-
-    stopCurrentVoicePlayback();
-    activeVoiceAudioRef.current = clonedAudio;
-
-    return new Promise((resolve) => {
-      let isSettled = false;
-
-      const settle = (played: boolean) => {
-        if (isSettled) return;
-        isSettled = true;
-        if (activeVoiceAudioRef.current === clonedAudio) {
-          activeVoiceAudioRef.current = null;
-        }
-        resolve(played);
-      };
-
-      clonedAudio.addEventListener(
-        "ended",
-        () => settle(true),
-        { once: true },
-      );
-      clonedAudio.addEventListener(
-        "error",
-        (event) => {
-          const mediaError = (event.target as HTMLAudioElement)?.error;
-          // Only blacklist on actual network/decode errors (missing file), not playback policy
-          if (mediaError && mediaError.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
-            missingVoiceClipKeysRef.current.add(key);
-            audioCacheRef.current.delete(key);
-          }
-          settle(false);
-        },
-        { once: true },
-      );
-
-      void clonedAudio.play().catch(() => {
-        // play() can fail due to autoplay policy, don't blacklist the key
-        settle(false);
-      });
-    });
-  }, [stopCurrentVoicePlayback]);
-
-  const playGeminiAudio = useCallback(
-    async (sessionId: number, audioUrl: string): Promise<boolean> => {
-      if (typeof window === "undefined") return false;
-      if (sessionId !== voicePlaybackSessionRef.current) return false;
-
-      stopCurrentVoicePlayback();
-
-      return new Promise((resolve) => {
-        const audioElement = new Audio(audioUrl);
-        activeVoiceAudioRef.current = audioElement;
-
-        audioElement.addEventListener(
-          "ended",
-          () => {
-            if (activeVoiceAudioRef.current === audioElement) {
-              activeVoiceAudioRef.current = null;
-            }
-            resolve(true);
-          },
-          { once: true },
-        );
-
-        audioElement.addEventListener(
-          "error",
-          () => {
-            if (activeVoiceAudioRef.current === audioElement) {
-              activeVoiceAudioRef.current = null;
-            }
-            resolve(false);
-          },
-          { once: true },
-        );
-
-        void audioElement.play().catch(() => {
-          if (activeVoiceAudioRef.current === audioElement) {
-            activeVoiceAudioRef.current = null;
-          }
-          resolve(false);
-        });
-      });
-    },
-    [stopCurrentVoicePlayback],
-  );
-
-  const speakWithGemini = useCallback(
-    async ({
-      key,
-      sessionId,
-      text,
-    }: GeminiTtsRequest): Promise<boolean> => {
-      if (typeof window === "undefined") return false;
-      if (sessionId !== voicePlaybackSessionRef.current) return false;
-
-      const apiKey = import.meta.env.VITE_GEMINI_API_KEY?.trim();
-
-      if (!apiKey) return false;
-
-      const cachedAudioUrl = geminiAudioUrlCacheRef.current.get(key);
-
-      if (cachedAudioUrl) {
-        return playGeminiAudio(sessionId, cachedAudioUrl);
-      }
-
-      const model =
-        import.meta.env.VITE_GEMINI_TTS_MODEL?.trim() ||
-        DEFAULT_GEMINI_TTS_MODEL;
-      const voiceName =
-        import.meta.env.VITE_GEMINI_TTS_VOICE?.trim() ||
-        DEFAULT_GEMINI_TTS_VOICE;
-      const controller = new AbortController();
-
-      voiceAbortControllerRef.current = controller;
-
-      try {
-        const response = await fetch(
-          `${GEMINI_TTS_ENDPOINT_BASE}/${model}:generateContent?key=${apiKey}`,
-          {
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [{ text: buildGeminiSpeechPrompt(text) }],
-                },
-              ],
-              generationConfig: {
-                responseModalities: ["AUDIO"],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName,
-                    },
-                  },
-                },
-              },
-            }),
-            headers: {
-              "Content-Type": "application/json",
-            },
-            method: "POST",
-            signal: controller.signal,
-          },
-        );
-
-        if (!response.ok) {
-          return false;
-        }
-
-        const payload = (await response.json()) as {
-          candidates?: Array<{
-            content?: {
-              parts?: Array<{
-                inlineData?: {
-                  data?: string;
-                };
-              }>;
-            };
-          }>;
-        };
-        const inlineAudio =
-          payload.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-
-        if (!inlineAudio || sessionId !== voicePlaybackSessionRef.current) {
-          return false;
-        }
-
-        const pcmBytes = decodeBase64ToBytes(inlineAudio);
-        const audioBlob = createWaveBlobFromPcm(
-          pcmBytes,
-          GEMINI_TTS_SAMPLE_RATE,
-        );
-        const audioUrl = URL.createObjectURL(audioBlob);
-
-        geminiAudioUrlCacheRef.current.set(key, audioUrl);
-
-        return playGeminiAudio(sessionId, audioUrl);
-      } catch (error) {
-        if (
-          error instanceof DOMException &&
-          error.name === "AbortError"
-        ) {
-          return false;
-        }
-
-        return false;
-      } finally {
-        if (voiceAbortControllerRef.current === controller) {
-          voiceAbortControllerRef.current = null;
-        }
-      }
-    },
-    [playGeminiAudio],
-  );
-
-  const announceVoice = useCallback(
-    ({ allowFallback = true, fallbackText, key }: VoiceRequest) => {
-      const sessionId = voicePlaybackSessionRef.current;
-      const useGeminiOnly = hasGeminiTtsConfigured();
-
-      voiceQueueRef.current = voiceQueueRef.current
-        .catch(() => undefined)
-        .then(async () => {
-          if (sessionId !== voicePlaybackSessionRef.current) return;
-
-          const geminiCacheKey = fallbackText ? `${key}:${fallbackText}` : key;
-
-          if (fallbackText) {
-            const geminiPlayed = await speakWithGemini({
-              key: geminiCacheKey,
-              sessionId,
-              text: fallbackText,
-            });
-
-            if (
-              sessionId !== voicePlaybackSessionRef.current ||
-              geminiPlayed
-            ) {
-              return;
-            }
-
-            if (useGeminiOnly) {
-              return;
-            }
-
-            const clipPlayed = await playVoiceClip(key);
-
-            if (
-              sessionId !== voicePlaybackSessionRef.current ||
-              clipPlayed ||
-              !allowFallback
-            ) {
-              return;
-            }
-
-            await speakText(fallbackText);
-            return;
-          }
-
-          await playVoiceClip(key);
-        });
-    },
-    [playVoiceClip, speakText, speakWithGemini],
   );
 
   const getOrCreateAudioContext = useCallback((): AudioContext | null => {
@@ -2197,7 +1683,6 @@ function App() {
       result: string,
       options?: {
         practiceMessage?: string;
-        practiceSpeech?: string;
         successTone?: number[];
         triggerCelebrate?: boolean;
       },
@@ -2216,12 +1701,7 @@ function App() {
           message: options.practiceMessage,
         });
 
-        if (options.practiceSpeech) {
-          announceVoice({
-            fallbackText: options.practiceSpeech,
-            key: options.triggerCelebrate ? "practice-correct" : "practice-wrong",
-          });
-        }
+
 
         if (options.triggerCelebrate) {
           triggerConfetti();
@@ -2230,15 +1710,7 @@ function App() {
         playTone(options.successTone ?? [587, 784, 988], 190);
       } else {
         triggerConfetti();
-        announceVoice({
-          fallbackText: `${getEquationAnnouncement(
-            num1,
-            operator,
-            num2,
-            result,
-          )}`,
-          key: `result-finished-${num1}-${operator}-${num2}-${result}`,
-        });
+
         playTone([587, 784, 988], 180);
       }
 
@@ -2259,7 +1731,7 @@ function App() {
         },
       ]);
     },
-    [announceVoice, playTone, triggerConfetti, updateCurrentState],
+    [playTone, triggerConfetti, updateCurrentState],
   );
 
   const evaluatePracticeAnswer = useCallback(
@@ -2275,10 +1747,6 @@ function App() {
           isCorrect: false,
           message: "Soal ini sedang meminta operator, bukan angka.",
         });
-        announceVoice({
-          fallbackText: "Soal ini minta operator.",
-          key: "practice-need-operator",
-        });
         playTone([294, 262], 140);
         return true;
       }
@@ -2287,10 +1755,6 @@ function App() {
         setPracticeStatus({
           isCorrect: false,
           message: "Soal ini sedang meminta angka, bukan operator.",
-        });
-        announceVoice({
-          fallbackText: "Soal ini minta angka.",
-          key: "practice-need-number",
         });
         playTone([294, 262], 140);
         return true;
@@ -2304,10 +1768,7 @@ function App() {
       );
       const solvedPrompt = `${activeQuestion.num1} ${activeQuestion.operator} ${activeQuestion.num2} = ${result}`;
 
-      const resolvedNum1 = activeQuestion.missingField === "num1" ? Number(detectedValue) : activeQuestion.num1 as number;
-      const resolvedOperator = activeQuestion.missingField === "operator" ? detectedValue as Operator : activeQuestion.operator as Operator;
-      const resolvedNum2 = activeQuestion.missingField === "num2" ? Number(detectedValue) : activeQuestion.num2 as number;
-      const fullEquationSpeech = `${getNumberAnnouncement(resolvedNum1)} ${getOperatorAnnouncement(resolvedOperator)} ${getNumberAnnouncement(resolvedNum2)} sama dengan ${getNumberAnnouncement(Number(result))}`;
+
 
       finishSolvedEquation(
         activeQuestion.num1,
@@ -2321,9 +1782,6 @@ function App() {
               ? activeQuestion.operator
               : activeQuestion.answer
             }`,
-          practiceSpeech: isCorrect
-            ? `Ya, benar. ${fullEquationSpeech}.`
-            : `Belum tepat. Jawaban yang benar adalah ${activeQuestion.answerLabel}.`,
           successTone: isCorrect ? [659, 784, 988] : [330, 262],
           triggerCelebrate: isCorrect,
         },
@@ -2331,7 +1789,7 @@ function App() {
 
       return true;
     },
-    [announceVoice, finishSolvedEquation, playTone],
+    [finishSolvedEquation, playTone],
   );
 
   const calculateResult = useCallback(
@@ -2346,14 +1804,7 @@ function App() {
   const commitDetectionValue = useCallback(
     (detectedValue: DetectionValue) => {
       const activeState = currentStateRef.current;
-      const shouldAnnounceDetectionValue = false;
 
-      if (shouldAnnounceDetectionValue) {
-        announceVoice({
-          fallbackText: getDetectionAnnouncement(detectedValue),
-          key: getVoiceKeyForValue(detectedValue),
-        });
-      }
       playTone([523], 120);
 
       if (practiceQuestionRef.current && activeState !== STATES.SHOW_RESULT) {
@@ -2377,8 +1828,7 @@ function App() {
         activeState === STATES.WAIT_OP &&
         (detectedValue === "+" ||
           detectedValue === "-" ||
-          detectedValue === "x" ||
-          detectedValue === ":")
+          detectedValue === "x")
       ) {
         setEquation((previousEquation: EquationValues) => ({
           ...previousEquation,
@@ -2404,7 +1854,6 @@ function App() {
       }
     },
     [
-      announceVoice,
       calculateResult,
       equation.num1,
       equation.operator,
@@ -2427,7 +1876,6 @@ function App() {
 
   const handleStartPractice = useCallback(() => {
     unlockAudio();
-    stopCurrentVoicePlayback({ clearQueue: true });
 
     const nextQuestion = createPracticeQuestion();
     const nextState =
@@ -2448,11 +1896,7 @@ function App() {
     };
     setEquation(getPracticeEquationValues(nextQuestion));
     setIsResultCelebrating(false);
-    announceVoice({
-      fallbackText: `Soal baru. ${getPracticePromptAnnouncement(nextQuestion)}`,
-      key: "practice-new-question",
-    });
-  }, [announceVoice, stopCurrentVoicePlayback, unlockAudio, updateCurrentState]);
+  }, [unlockAudio, updateCurrentState]);
 
   const handleNextPractice = useCallback(() => {
     handleStartPractice();
@@ -2460,7 +1904,6 @@ function App() {
 
   const handleReset = useCallback(() => {
     unlockAudio();
-    stopCurrentVoicePlayback({ clearQueue: true });
 
     updateCurrentState(STATES.WAIT_NUM1);
     autoLockRef.current = {
@@ -2473,7 +1916,7 @@ function App() {
     practiceQuestionRef.current = null;
     setPracticeQuestion(null);
     setPracticeStatus(null);
-  }, [stopCurrentVoicePlayback, unlockAudio, updateCurrentState]);
+  }, [unlockAudio, updateCurrentState]);
 
   const runInputPipeline = useCallback(
     (hands: HandSignal[], activeState: AppState) => {
@@ -2506,33 +1949,6 @@ function App() {
   }, [runInputPipeline]);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      return;
-    }
-
-    const loadPreferredVoice = () => {
-      const availableVoices = window.speechSynthesis.getVoices();
-
-      if (availableVoices.length === 0) return;
-
-      speechVoiceRef.current =
-        availableVoices.find((voice) => voice.lang.toLowerCase().startsWith("id")) ??
-        availableVoices.find((voice) =>
-          /indonesia|female|zira|aria|katja/i.test(voice.name),
-        ) ??
-        availableVoices[0] ??
-        null;
-    };
-
-    loadPreferredVoice();
-    window.speechSynthesis.onvoiceschanged = loadPreferredVoice;
-
-    return () => {
-      window.speechSynthesis.onvoiceschanged = null;
-    };
-  }, []);
-
-  useEffect(() => {
     const handleFirstInteraction = () => {
       unlockAudio();
     };
@@ -2554,18 +1970,12 @@ function App() {
         window.clearTimeout(celebrationTimeoutRef.current);
       }
 
-      stopCurrentVoicePlayback({ clearQueue: true });
-      geminiAudioUrlCacheRef.current.forEach((audioUrl: string) => {
-        URL.revokeObjectURL(audioUrl);
-      });
-      geminiAudioUrlCacheRef.current.clear();
-
       if (persistentAudioContextRef.current && persistentAudioContextRef.current.state !== "closed") {
         void persistentAudioContextRef.current.close().catch(() => undefined);
         persistentAudioContextRef.current = null;
       }
     };
-  }, [stopCurrentVoicePlayback]);
+  }, []);
 
   useEffect(() => {
     historyListRef.current?.scrollTo({
@@ -2721,7 +2131,10 @@ function App() {
   }, []);
 
   return (
-    <div className="mx-auto flex w-[1560px] shrink-0 items-center justify-center gap-[20px]">
+    <div 
+      className="mx-auto flex w-[1560px] shrink-0 items-center justify-center gap-[20px]"
+      style={{ zoom: scaleFactor }}
+    >
       <div className="flex w-[420px] shrink-0 items-stretch justify-end">
         <div className="flex h-[700px] w-full flex-col gap-5 rounded-[30px] border-[6px] border-primary bg-card-white p-[28px] practice-panel">
           <div className="flex flex-col items-center gap-2 text-center">
